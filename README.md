@@ -49,11 +49,11 @@ Base building is easy running on flexible days, from `plan_18wk_start` backward.
 
 The 18-week mileage shape lives in `training/schedule.py`. It follows the progression in *Advanced Marathoning* (Pfitzinger & Douglas), chapter 9, “Up to 55 miles per week”, scaled to `peak_weekly_km`. The book file itself is not in the repo. `books/` is gitignored.
 
-Each week shows planned km against logged km. The bar is green when the week is done or on pace, yellow when it is behind and the remainder still fits in the days left (about 20 km a day), and red when it does not. Weeks that have not started stay grey. A finished week counts as done at 85% of its planned distance.
+Each week shows planned km against logged km. The bar is green when the week has ended or is on pace, yellow when the current week is behind and the remainder still fits in the days left (about 20 km a day), and red when it does not. Weeks that have not started stay grey. A week that has already ended is complete, and still shows logged kilometres against the plan.
 
 Runs match inside the week, not to a calendar day. The longest run fills the long session. The other runs fill the closest remaining distances. A match is `on plan` within half a kilometre, otherwise `+1 km` or `-1 km`. Extra runs are **Additional**. A session with no run is **To do** until the week ends, then **Missed**.
 
-The two bars at the top, and on `progress.html`, are the same split: logged km against planned km for base building, and for the 18-week block, plus how many finished weeks hit the 85% bar.
+The two bars at the top, and on `progress.html`, are the same split: logged km against planned km for base building, and for the 18-week block, plus how many weeks have already ended.
 
 ## Getting your run data
 

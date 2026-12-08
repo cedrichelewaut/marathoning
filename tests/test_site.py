@@ -21,7 +21,8 @@ class SummaryTests(unittest.TestCase):
         weeks = [
             site.WeekView(datetime.date(2026, 10, 5), "Base-building", 17, 16.54, 11, 10,
                           bucket="completed"),
-            site.WeekView(datetime.date(2026, 10, 12), "Base-building", 19, 26.01, 7, 12,
+            # Under the old 85% bar, and still a finished week.
+            site.WeekView(datetime.date(2026, 10, 12), "Base-building", 19, 10, 7, 6,
                           bucket="completed"),
             site.WeekView(datetime.date(2026, 10, 19), "Base-building", 20, 6, 8, 6,
                           bucket="this-week"),
@@ -29,11 +30,11 @@ class SummaryTests(unittest.TestCase):
                           bucket="upcoming", plan_week=1),
         ]
         base, plan = site.phase_progress(weeks)
-        self.assertEqual(site.phase_km_label(base), "48.5 km / 56 km")
+        self.assertEqual(site.phase_km_label(base), "32.5 km / 56 km")
         self.assertEqual(site.phase_weeks_label(base), "2/3 weeks")
         self.assertEqual(site.phase_km_label(plan), "0 km / 54 km")
         self.assertEqual(site.phase_weeks_label(plan), "0/1 week")
-        self.assertAlmostEqual(base.pct, 48.55 / 56 * 100, places=2)
+        self.assertAlmostEqual(base.pct, 32.54 / 56 * 100, places=2)
         self.assertEqual(plan.pct, 0.0)
 
     def test_eighteen_week_block_counts_back_from_race_week(self) -> None:
@@ -73,7 +74,7 @@ class SummaryTests(unittest.TestCase):
             site.WeekView(datetime.date(2026, 9, 28), "Base-building", 20, 18, 10, 10),
             site.WeekView(datetime.date(2026, 10, 5), "Base-building", 20, 10, 10, 4),
         ]
-        self.assertEqual(site.completed_summary(weeks), "28/40 km completed, 1/2 weeks")
+        self.assertEqual(site.completed_summary(weeks), "28/40 km completed, 2/2 weeks")
         self.assertEqual(site.completed_summary(weeks[:1]), "18/20 km completed, 1/1 week")
         self.assertEqual(site.completed_summary([]), "0/0 km completed, 0/0 weeks")
 
@@ -112,10 +113,12 @@ class PageTests(unittest.TestCase):
         self.assertIn("<details class=\"group this-week\" open>", page)
         self.assertIn("<details class=\"group upcoming\" open>", page)
 
-        self.assertIn("28/40 km completed, 1/2 weeks", page)
+        self.assertIn("28/40 km completed, 2/2 weeks", page)
         self.assertIn("5/20 km this week", page)
         self.assertIn('class="fill green" style="width:90%"', page)
-        self.assertIn('class="fill red" style="width:50%"', page)
+        self.assertIn('class="fill green" style="width:50%"', page)
+        self.assertIn("10/20 km", page)
+        self.assertNotIn('class="fill red"', page)
         self.assertIn('class="fill yellow" style="width:25%"', page)
         self.assertNotIn('class="pill', page)
         self.assertNotIn(">Done<", page)
@@ -147,7 +150,8 @@ class PageTests(unittest.TestCase):
 
         self.assertEqual(site.progress_tone(week(datetime.date(2026, 10, 26), 25, 0, "upcoming"), monday), "neutral")
         self.assertEqual(site.progress_tone(week(datetime.date(2026, 9, 28), 20, 18, "completed"), saturday), "green")
-        self.assertEqual(site.progress_tone(week(datetime.date(2026, 10, 5), 20, 10, "completed"), saturday), "red")
+        # A finished week is complete even when it is short of the plan.
+        self.assertEqual(site.progress_tone(week(datetime.date(2026, 10, 5), 20, 10, "completed"), saturday), "green")
         # Monday, nothing elapsed yet: still on pace.
         self.assertEqual(site.progress_tone(week(datetime.date(2026, 10, 19), 20, 0, "this-week"), monday), "green")
         # Saturday with nothing logged: behind, and two days can still cover 25 km.
@@ -221,6 +225,41 @@ class PageTests(unittest.TestCase):
         self.assertNotIn('class="pill', page)
         self.assertNotIn("strava_auth", page)
         self.assertNotIn("refresh_token", page)
+
+    def test_past_short_weeks_are_complete(self) -> None:
+        today = datetime.date(2026, 12, 8)  # Tuesday; the open week is Dec 7–13
+        page = site.render(
+            str(ROOT / "data" / "schedule.csv"),
+            str(ROOT / "data" / "weekly_status.csv"),
+            "Hamburg Marathon", datetime.date(2027, 4, 25), "4:30",
+            today=today,
+            runs_path=str(ROOT / "data" / "strava_runs.csv"),
+        )
+        completed = page.split('class="group completed"', 1)[1].split('class="group this-week"', 1)[0]
+        current = page.split('class="group this-week"', 1)[1].split('class="group upcoming"', 1)[0]
+        upcoming = page.split('class="group upcoming"', 1)[1]
+        self.assertIn("Oct 26 – Nov 1", completed)
+        self.assertIn("Nov 23 – 29", completed)
+        self.assertIn("20.1/25 km", completed)
+        self.assertIn("28.3/34 km", completed)
+        self.assertIn("bar green", completed)
+        self.assertNotIn("bar red", completed)
+        self.assertNotIn("fill red", completed)
+        self.assertIn("9/9 weeks", page)
+        self.assertIn("Dec 7 – 13", current)
+        self.assertNotIn("Dec 7 – 13", completed)
+        self.assertIn("Dec 14 – 20", upcoming)
+        self.assertNotIn("fill green", upcoming)
+        progress = site.render_progress(
+            str(ROOT / "data" / "schedule.csv"),
+            str(ROOT / "data" / "weekly_status.csv"),
+            datetime.date(2027, 4, 25),
+            today=today,
+            runs_path=str(ROOT / "data" / "strava_runs.csv"),
+        )
+        self.assertIn("9/11 weeks", progress)
+        self.assertIn("0/18 weeks", progress)
+        self.assertNotIn("85%", progress)
 
 
 class StravaRunsFeedTheBoardTests(unittest.TestCase):

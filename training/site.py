@@ -7,9 +7,9 @@ calendar date, because the days can move. The log has no tokens.
 
 The page is a monday.com-style board with three groups:
 
-- Completed: weeks that are fully in the past. Collapsed by default.
-  The header shows actual vs planned kilometres and how many of those
-  weeks reached the on-track bar (see training.status.WeekStatus).
+- Completed: weeks whose end date is before today. Collapsed by default.
+  Every one of those weeks is complete, however many kilometres were
+  logged. The header still shows actual vs planned kilometres.
 - This week: the week that contains today. Open, with one row per session.
 - Coming up: weeks that have not started.
 """
@@ -96,17 +96,25 @@ def week_bucket(week_start: datetime.date, today: datetime.date) -> str:
 
 
 def counts_as_done(planned_km: float, actual_km: float) -> bool:
-    """A past week counts toward the '4/4 weeks' summary at the on-track bar."""
+    """The open week is on the done bar at 85% of its planned distance.
+
+    A week that has already ended is complete either way. This cut only
+    colors the week that is still in progress.
+    """
     if planned_km <= 0:
         return True
     return (actual_km / planned_km * 100) >= _ON_TRACK_PCT
 
 
 def completed_summary(weeks: list[WeekView]) -> str:
-    """'52/54 km completed, 4/4 weeks' from actual vs planned totals."""
+    """'52/54 km completed, 4/4 weeks' for weeks that have already ended.
+
+    Every week in the list counts. The kilometres stay actual vs planned,
+    so a short week is still visible in the total.
+    """
     actual = sum(w.actual_km for w in weeks)
     planned = sum(w.planned_km for w in weeks)
-    done = sum(1 for w in weeks if counts_as_done(w.planned_km, w.actual_km))
+    done = len(weeks)
     total = len(weeks)
     unit = "week" if total == 1 else "weeks"
     return f"{fmt_km(actual)}/{fmt_km(planned)} km completed, {done}/{total} {unit}"
@@ -139,15 +147,17 @@ def _days_elapsed(week: WeekView, today: datetime.date) -> int:
 def progress_tone(week: WeekView, today: datetime.date) -> str:
     """Bar color: green, yellow, red, or neutral.
 
-    Future weeks stay grey. Green means the week is at the done bar, or
+    Future weeks stay grey. A week that has already ended is green.
+    For the week still in progress, green means it is at the done bar, or
     logged kilometres are keeping up with a straight line through the week.
     Red means the kilometres still to go are more than 20 km for each day
     left, which is what happens with less than two days left and a large
-    gap, and for any finished week under the done bar. Yellow is behind
-    that line while the remainder can still be run.
+    gap. Yellow is behind that line while the remainder can still be run.
     """
     if week.bucket == "upcoming":
         return "neutral"
+    if week.bucket == "completed":
+        return "green"
     if week.planned_km <= 0 or counts_as_done(week.planned_km, week.actual_km):
         return "green"
     remaining = max(0.0, week.planned_km - week.actual_km)
@@ -381,14 +391,11 @@ def phase_weeks_label(phase: PhaseProgress) -> str:
 def phase_progress(weeks: list[WeekView]) -> tuple[PhaseProgress, PhaseProgress]:
     """Kilometres and finished weeks for base building and the 18-week block.
 
-    Actual kilometres are whatever each week already logged. A finished week
-    counts as done at the same 85% bar as the Completed summary.
+    Actual kilometres are whatever each week already logged. Every week
+    that has already ended counts as done, short of the plan or not.
     """
     def pack(kind: str, label: str, chosen: list[WeekView]) -> PhaseProgress:
-        done = sum(
-            1 for week in chosen
-            if week.bucket == "completed" and counts_as_done(week.planned_km, week.actual_km)
-        )
+        done = sum(1 for week in chosen if week.bucket == "completed")
         return PhaseProgress(
             kind=kind,
             label=label,
@@ -577,7 +584,7 @@ def _phase_bars(weeks: list[WeekView]) -> str:
             "</div>"
             f'<div class="phasebar-track" role="img" aria-label="{_esc(phase.label)}, {_esc(km)}">'
             f"{fill}</div>"
-            f'<p class="phasebar-weeks" title="Finished weeks at 85% of the planned distance">'
+            f'<p class="phasebar-weeks" title="Weeks that have already ended">'
             f"{_esc(weeks_label)}</p>"
             "</div>"
         )
@@ -993,7 +1000,7 @@ def render(schedule_path: str, weekly_status_path: str, race_name: str,
 {groups_html}
     </div></div>
     <footer>
-      <p>The bar is green when a week is done or on pace, yellow when it is behind and the remaining kilometres still fit in the days left, and red when they do not. Weeks that have not started stay grey. Inside a week, the longest run fills the long session and the other runs fill the closest remaining distances. A past week counts as done at 85% of its planned distance.</p>
+      <p>The bar is green when a week has ended or is on pace, yellow when the current week is behind and the remaining kilometres still fit in the days left, and red when they do not. Weeks that have not started stay grey. A week that has already ended stays green, and still shows logged kilometres against the plan. Inside a week, the longest run fills the long session and the other runs fill the closest remaining distances.</p>
     </footer>
   </div>
 </body>
